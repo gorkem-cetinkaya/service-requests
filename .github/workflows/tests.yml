@@ -1,0 +1,35 @@
+name: Tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # The integration tests start their own PostgreSQL in Docker.
+      - name: Server and database
+        run: dotnet test ServiceRequests.slnx
+
+      - name: Browser rules
+        run: node --test tests/client/*.test.mjs
+
+      - name: Start with Docker Compose, as in the README
+        run: |
+          docker compose up --build --detach --wait
+          curl --fail --retry 10 --retry-delay 1 --retry-all-errors http://localhost:8080/health
+
+      # Clicks through the page that the step above started.
+      - name: The page in Chrome
+        run: node --test tests/browser/*.test.mjs

@@ -1,0 +1,9 @@
+{
+  "about": "Descriptions that begin with an unusual character, for the server tests and the browser tests. Some of them are trimmed like a space, some are not. Both sides and the counter on the page have to agree on the length.",
+  "cases": {
+    "a next-line character before nine digits": { "text": "\u0085123456789", "length": 9 },
+    "an ideographic space before nine digits": { "text": "\u3000123456789", "length": 9 },
+    "a byte order mark before nine digits": { "text": "\ufeff123456789", "length": 10 },
+    "a Mongolian vowel separator before nine digits": { "text": "\u180e123456789", "length": 10 }
+  }
+}

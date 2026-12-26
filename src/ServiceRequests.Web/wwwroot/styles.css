@@ -1,0 +1,832 @@
+/* The page is a spreadsheet and the form is its next row.
+   Colours follow what people do in one: yellow for "look here", green for a
+   good cell, pink for a bad one. Everything else is ink, paper and grid lines. */
+
+/* Archivo, SIL Open Font License (fonts/OFL.txt), cut down to the characters used here. */
+@font-face {
+  font-family: Archivo;
+  src: url("fonts/archivo-latin.woff2") format("woff2");
+  font-weight: 400 750;
+  font-stretch: 80% 115%;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Archivo;
+  src: url("fonts/archivo-latin-ext.woff2") format("woff2");
+  font-weight: 400 750;
+  font-stretch: 80% 115%;
+  font-display: swap;
+  unicode-range: U+011E-011F, U+0130, U+015E-015F;
+}
+
+:root {
+  color-scheme: light;
+  --ink: #161d18;
+  --muted: #4f5952;
+  --paper: #ffffff;
+  --frame: #e8ebe6;
+  --line: #cdd3cc;
+  --yellow: #ffd84a;
+  --neutral: #ffeb9c;
+  --neutral-ink: #6a4a00;
+  --neutral-line: #8c6d1f;
+  --good: #c6efce;
+  --good-ink: #006100;
+  --bad: #ffc7ce;
+  --bad-ink: #9c0006;
+  --gutter: 2.75rem;
+  --bar: 2.5rem;
+  --tabs: 2.75rem;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding: calc(var(--bar) + 1rem) 0 calc(var(--tabs) + 1rem);
+}
+
+body {
+  margin: 0;
+  font: 450 0.9375rem/1.45 Archivo, "Helvetica Neue", Arial, sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+  overflow-wrap: break-word;
+}
+
+h1,
+h2,
+p,
+ul,
+figure,
+blockquote {
+  margin: 0;
+  padding: 0;
+}
+
+/* The handle of the selection frame may stick out of the last column. */
+main {
+  overflow-x: clip;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 10;
+  padding: 0.6rem 0.9rem;
+  color: var(--paper);
+  background: var(--ink);
+  transform: translateY(-300%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+/* Frame of the spreadsheet: top line, formula bar, letters, row numbers, tabs. */
+.top {
+  display: flex;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+  padding: 0.8rem 1rem 0.7rem;
+  background: var(--frame);
+}
+
+.brand {
+  font-weight: 700;
+  font-stretch: 108%;
+}
+
+.top-note {
+  color: var(--muted);
+}
+
+.top-link {
+  margin-left: auto;
+}
+
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  height: var(--bar);
+  border: solid var(--line);
+  border-width: 1px 0;
+  background: var(--paper);
+}
+
+.bar-cell {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: calc(var(--gutter) + 3rem);
+  border-right: 1px solid var(--line);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.bar-text {
+  align-self: center;
+  min-width: 0;
+  padding: 0 0.9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sheet {
+  position: relative;
+}
+
+.letters {
+  display: grid;
+  grid-template-columns: var(--columns);
+  font-size: 0.8125rem;
+  text-align: center;
+  color: var(--muted);
+  background: var(--frame);
+}
+
+.letters span {
+  padding: 0.15rem;
+  border: solid var(--line);
+  border-width: 0 1px 1px 0;
+}
+
+.row-number {
+  display: grid;
+  place-items: center;
+  border: solid var(--line);
+  border-width: 0 1px 1px 0;
+  font-size: 0.8125rem;
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  background: var(--frame);
+}
+
+.letters .is-active,
+.row-number.is-active {
+  font-weight: 700;
+  color: var(--ink);
+  background: #cfd6cd;
+}
+
+.tabs {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  display: flex;
+  height: var(--tabs);
+  padding-left: var(--gutter);
+  border-top: 1px solid var(--line);
+  background: var(--frame);
+}
+
+.tabs a {
+  display: grid;
+  place-items: center;
+  min-width: 6.5rem;
+  padding: 0 1rem;
+  border-right: 1px solid var(--line);
+  text-decoration: none;
+  color: var(--muted);
+}
+
+.tabs a:hover {
+  color: var(--ink);
+}
+
+.tabs a:focus-visible {
+  outline-offset: -3px;
+}
+
+.tabs [aria-current] {
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: inset 0 -3px var(--ink);
+}
+
+/* Row 1: a merged, highlighted title cell with the e-mail lying on top of it. */
+.title-row {
+  display: grid;
+  grid-template-columns: var(--gutter) minmax(0, 1fr) auto;
+  background: var(--yellow);
+}
+
+.title-cell {
+  padding: clamp(1.25rem, 2.2vw, 2.25rem) clamp(0.7rem, 2vw, 1.75rem) clamp(1.25rem, 2vw, 2rem);
+}
+
+h1 {
+  max-width: 13ch;
+  font-size: clamp(2.5rem, 5.6vw, 5.25rem);
+  font-weight: 720;
+  font-stretch: 112%;
+  line-height: 0.98;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.lead {
+  max-width: 56ch;
+  margin-top: 1.1rem;
+  font-size: 1.0625rem;
+  text-wrap: pretty;
+}
+
+.mail {
+  align-self: end;
+  width: min(23rem, 34vw);
+  margin: 1.5rem clamp(1rem, 3vw, 2.5rem) -1px 0;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+}
+
+.mail blockquote {
+  padding: 0.9rem 1rem;
+}
+
+.mail-head span {
+  color: var(--muted);
+}
+
+.mail-head + p:not(.mail-head) {
+  margin-top: 0.7rem;
+}
+
+.mail-foot {
+  margin-top: 0.7rem;
+  color: var(--muted);
+}
+
+.mail figcaption {
+  padding: 0.45rem 1rem;
+  border-top: 1px solid var(--line);
+  font-weight: 650;
+}
+
+/* Tables. Header, rows and the form share the same columns. */
+.sheet-requests {
+  --columns: var(--gutter) 9.75rem minmax(0, 1.1fr) minmax(0, 1.55fr) minmax(0, 1.45fr) minmax(0, 2.2fr) 9.5rem;
+}
+
+.sheet-services {
+  --columns: var(--gutter) minmax(0, 1.2fr) minmax(0, 2.2fr) minmax(0, 1.5fr) 7.5rem;
+}
+
+.sheet-rules {
+  --columns: var(--gutter) minmax(0, 0.7fr) minmax(0, 1.1fr) minmax(0, 3fr);
+}
+
+.records,
+.records thead,
+.records tbody {
+  display: block;
+}
+
+.records tr {
+  display: grid;
+  grid-template-columns: var(--columns);
+}
+
+.records td,
+.records th:not(.row-number) {
+  padding: 0.55rem 0.7rem;
+  border: solid var(--line);
+  border-width: 0 1px 1px 0;
+  font-stretch: 92%;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.records .row-number {
+  padding: 0;
+  border: solid var(--line);
+  border-width: 0 1px 1px 0;
+}
+
+.records th {
+  font-weight: 700;
+}
+
+.sheet-requests td {
+  cursor: cell;
+}
+
+.none {
+  color: var(--muted);
+}
+
+/* The corner mark a spreadsheet puts on a cell with a comment. */
+.flawed {
+  position: relative;
+}
+
+.flawed::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  border: solid transparent;
+  border-width: 0 0.6rem 0.6rem 0;
+  border-right-color: var(--bad-ink);
+}
+
+.remark {
+  display: block;
+  font-weight: 600;
+  color: var(--bad-ink);
+}
+
+/* A row saved in this visit. */
+.saved td {
+  background: var(--good);
+  animation: settle 1.6s ease-out 1s both;
+}
+
+.saved .request-id {
+  font-size: 0.75rem;
+  font-stretch: 84%;
+}
+
+@keyframes settle {
+  to {
+    background: var(--paper);
+  }
+}
+
+/* The form as the next row: yellow cells with a thick border around them. */
+.entry {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--columns);
+}
+
+.entry::after {
+  content: "";
+  position: absolute;
+  inset: -1px 0 0 var(--gutter);
+  border: 2px solid var(--ink);
+  pointer-events: none;
+}
+
+.entry > .row-number {
+  grid-area: 1 / 1 / span 3 / auto;
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  padding: 0.55rem 0.7rem 0.6rem;
+  border: solid var(--neutral-line);
+  border-width: 0 1px 1px 0;
+  background: var(--neutral);
+}
+
+.label {
+  font-size: 0.8125rem;
+  font-weight: 650;
+  color: var(--neutral-ink);
+}
+
+.given {
+  padding-top: 0.3rem;
+  color: var(--neutral-ink);
+}
+
+.cell input,
+.cell select,
+.cell textarea {
+  width: 100%;
+  min-height: 2rem;
+  margin: 0;
+  padding: 0.3rem 0;
+  border: 0;
+  border-radius: 0;
+  font: inherit;
+  font-size: 1rem;
+  font-stretch: 92%;
+  color: inherit;
+  background: transparent;
+  outline: none;
+}
+
+.cell textarea {
+  flex: 1;
+  resize: vertical;
+}
+
+.cell-input {
+  cursor: text;
+}
+
+.cell select {
+  padding-right: 1.25rem;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  appearance: none;
+}
+
+.cell-select {
+  position: relative;
+}
+
+.cell-select::after {
+  content: "";
+  position: absolute;
+  top: 2.45rem;
+  right: 0.95rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.cell :disabled {
+  opacity: 0.65;
+}
+
+.cell.is-good {
+  color: var(--good-ink);
+  background: var(--good);
+}
+
+.cell.is-bad {
+  color: var(--bad-ink);
+  background: var(--bad);
+}
+
+.is-good .label,
+.is-bad .label {
+  color: inherit;
+}
+
+.is-good .label::after {
+  content: " tamam";
+  font-weight: 450;
+}
+
+.field-error {
+  font-weight: 650;
+}
+
+.entry-foot {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+  padding: 0.9rem 0.7rem 1rem;
+  background: var(--paper);
+}
+
+button {
+  flex: none;
+  min-height: 2.9rem;
+  padding: 0 1.5rem;
+  border: 0;
+  border-radius: 0;
+  font: inherit;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  color: var(--paper);
+  background: var(--ink);
+  cursor: pointer;
+}
+
+/* Touch screens would keep the hover colour after a tap. */
+@media (hover: hover) {
+  button:hover {
+    background: #33403a;
+  }
+}
+
+button:disabled {
+  background: var(--muted);
+  cursor: progress;
+}
+
+.notice {
+  grid-column: 2 / -1;
+  padding: 0.6rem 0.7rem 0.65rem;
+  border-bottom: 1px solid var(--neutral-line);
+  background: var(--paper);
+}
+
+.form-status:empty,
+.form-alert:empty {
+  display: none;
+}
+
+.form-status,
+.form-alert {
+  max-width: 75ch;
+  margin-bottom: 0.4rem;
+  font-weight: 650;
+  color: var(--good-ink);
+}
+
+.form-alert {
+  color: var(--bad-ink);
+}
+
+/* Removed by app.js when it starts. Seen only if that takes unusually long. */
+.form-wait {
+  font-weight: 650;
+  animation: appear 1ms 4s backwards;
+}
+
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+}
+
+/* Without JavaScript the sentence inside noscript says it better. */
+@media (scripting: none) {
+  .form-wait {
+    display: none;
+  }
+}
+
+/* The selection frame that moves from cell to cell. Placed by sheet.js. */
+.cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  border: 3px solid var(--good-ink);
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.cursor.is-moving {
+  transition: transform 0.14s ease-out, width 0.14s ease-out, height 0.14s ease-out;
+}
+
+.cursor::after {
+  content: "";
+  position: absolute;
+  right: -7px;
+  bottom: -7px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--paper);
+  background: var(--good-ink);
+}
+
+/* Without the script there is no frame, so the cell itself shows the focus. */
+html:not(.has-cursor) .cell:focus-within {
+  outline: 3px solid var(--good-ink);
+  outline-offset: -3px;
+}
+
+/* The other two sheets. */
+.sheet-services,
+.sheet-rules {
+  margin-top: 4.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.heading-row,
+.facts {
+  display: grid;
+  grid-template-columns: var(--gutter) minmax(0, 1fr);
+}
+
+h2 {
+  padding: 1.5rem 0.7rem 0.9rem;
+  border-bottom: 1px solid var(--line);
+  font-size: clamp(1.75rem, 3.4vw, 2.75rem);
+  font-weight: 700;
+  font-stretch: 110%;
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+}
+
+.pick {
+  font-weight: 650;
+}
+
+.by-hand {
+  color: var(--bad-ink);
+}
+
+.facts ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-bottom: 1px solid var(--line);
+  list-style: none;
+}
+
+.facts li {
+  padding: 1rem 1.5rem 1.25rem 0.7rem;
+  text-wrap: pretty;
+}
+
+.facts li + li {
+  border-left: 1px solid var(--line);
+}
+
+.foot {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 48rem;
+  padding: 3.5rem 1rem 4rem calc(var(--gutter) + 0.7rem);
+  color: var(--muted);
+}
+
+/* Narrow screens: the hand-filled rows scroll sideways like any wide sheet,
+   the form turns into one cell per line. */
+@media (max-width: 62rem) {
+  .sheet-requests .letters {
+    display: none;
+  }
+
+  .scroller {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+
+  .scroller:focus-visible {
+    outline-offset: -3px;
+  }
+
+  .scroller .records {
+    width: 66rem;
+  }
+
+  .scroller .row-number {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+  }
+
+  .entry {
+    grid-template-columns: var(--gutter) minmax(0, 1fr);
+  }
+
+  .entry > .row-number {
+    grid-row-end: span 8;
+  }
+
+  .cell-given {
+    flex-direction: row;
+    gap: 0.75rem;
+  }
+
+  .cell-given .given {
+    padding: 0;
+    font-size: 0.8125rem;
+  }
+
+  .entry-foot {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+@media (max-width: 44rem) {
+  /* Two small lines, so that the longer rules are not cut off. */
+  .bar-text {
+    font-size: 0.8125rem;
+    line-height: 1.2;
+    white-space: normal;
+  }
+
+  .title-row {
+    grid-template-columns: var(--gutter) minmax(0, 1fr);
+  }
+
+  .title-row .row-number {
+    grid-row: span 2;
+  }
+
+  .mail {
+    grid-column: 2;
+    width: auto;
+    margin: 0 0.7rem 1.25rem;
+  }
+}
+
+@media (max-width: 40rem) {
+  .top-note {
+    display: none;
+  }
+
+  .sheet-services .letters,
+  .sheet-rules .letters {
+    display: none;
+  }
+
+  .sheet-services .records tr,
+  .sheet-rules .records tr {
+    grid-template-columns: var(--gutter) minmax(0, 1fr);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .sheet-services .row-number,
+  .sheet-rules .row-number {
+    grid-row: span 4;
+    border-bottom: 0;
+  }
+
+  .sheet-services .records :is(td, th):not(.row-number),
+  .sheet-rules .records :is(td, th):not(.row-number) {
+    border: 0;
+    padding: 0.15rem 0.9rem;
+    font-stretch: 100%;
+  }
+
+  .sheet-services .records th:not(.row-number),
+  .sheet-rules .records th:not(.row-number) {
+    padding-top: 0.8rem;
+  }
+
+  .sheet-services .records td:last-child,
+  .sheet-rules .records td:last-child {
+    padding-bottom: 0.8rem;
+  }
+
+  /* The header stays as one line that names the lines of each row, in order. */
+  :is(.sheet-services, .sheet-rules) .records thead tr {
+    display: flex;
+  }
+
+  :is(.sheet-services, .sheet-rules) .records thead .row-number {
+    flex: none;
+    width: var(--gutter);
+  }
+
+  :is(.sheet-services, .sheet-rules) .records thead th:not(.row-number) {
+    padding: 0.55rem 0 0.55rem 0.9rem;
+  }
+
+  .sheet-services thead th:last-child {
+    display: none;
+  }
+
+  .pick {
+    display: inline-block;
+    padding: 0.5rem 0;
+  }
+
+  .facts ul {
+    grid-template-columns: 1fr;
+  }
+
+  .facts li + li {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .tabs {
+    padding-left: 0;
+  }
+
+  .tabs a {
+    flex: 1;
+    padding: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .cursor.is-moving {
+    transition: none;
+  }
+
+  .saved td {
+    animation: none;
+  }
+}

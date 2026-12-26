@@ -1,0 +1,19 @@
+# Blueprint for Render (https://render.com/docs/infrastructure-as-code).
+# It asks for the connection string once; the value is not stored in this file.
+services:
+  - type: web
+    name: ornek-otomasyon
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    healthCheckPath: /health
+    envVars:
+      - key: PORT # The port the container listens on, see Dockerfile.
+        value: "8080"
+      # Deletes requests older than 30 days. Only for a database of its own,
+      # never for one that already holds something worth keeping.
+      - key: Demo__DeleteOldRequests
+        value: "true"
+      - key: ConnectionStrings__Postgres
+        sync: false

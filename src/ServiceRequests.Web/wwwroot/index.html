@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Örnek Otomasyon: talepleri tabloya elle yazmayın</title>
+  <meta name="description" content="Hesap tablosu gibi görünen bir talep formu. Hücreler tarayıcıda ve sunucuda denetlenir, kayıt PostgreSQL'e yazılır. Kurgusal şirket, çalışan demo.">
+  <meta name="theme-color" content="#ffd84a">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="tr_TR">
+  <meta property="og:title" content="Talepleri tabloya elle yazmayın">
+  <meta property="og:description" content="Hesap tablosu gibi görünen bir talep formu. ASP.NET Core ve PostgreSQL ile çalışan demo.">
+  <!-- og:url and og:image need a full address. They follow when the page has one: og.png is ready. -->
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#request-form">Forma geç</a>
+
+  <header class="top">
+    <p class="brand">Örnek Otomasyon</p>
+    <p class="top-note">Kurgusal şirket, çalışan form</p>
+    <a class="top-link" href="https://github.com/gorkem-cetinkaya/service-requests">Kaynak kodu</a>
+  </header>
+
+  <main id="main">
+    <section class="sheet sheet-requests" id="talepler" aria-labelledby="title">
+      <!-- Like the formula bar of a spreadsheet: names the selected cell and shows
+           its rule. It repeats the hint of the field, so it is hidden from screen readers. -->
+      <div class="bar" id="bar" aria-hidden="true">
+        <span class="bar-cell" id="bar-cell">B6</span>
+        <span class="bar-text" id="bar-text">Bir hücre seçin.</span>
+      </div>
+
+      <div class="letters" aria-hidden="true">
+        <span></span><span data-column="A">A</span><span data-column="B">B</span><span data-column="C">C</span><span data-column="D">D</span><span data-column="E">E</span><span data-column="F">F</span>
+      </div>
+
+      <div class="title-row">
+        <span class="row-number" aria-hidden="true">1</span>
+        <div class="title-cell">
+          <h1 id="title">Talepleri tabloya elle yazmayın.</h1>
+          <p class="lead">
+            Müşteri e-postaları elle kopyalanınca 3, 4 ve 5.&nbsp;satırlara benziyor. Sıradaki <a href="#request-form">sarı satırı</a> siz doldurun:
+            hücreler yazarken denetlenir, tarihi ve numarayı veritabanı yazar.
+          </p>
+        </div>
+        <figure class="mail">
+          <blockquote>
+            <p class="mail-head"><span>Kimden:</span> Mehmet</p>
+            <p class="mail-head"><span>Konu:</span> Ynt: Ynt: bir soru</p>
+            <p>Merhaba, gelen siparişleri her akşam tek tek tabloya geçiriyoruz. Sabaha kadar yenileri birikiyor. Bunun kolay bir yolu var mı?</p>
+            <p class="mail-foot">iPhone’umdan gönderildi</p>
+          </blockquote>
+          <figcaption>5. satır bu e-postadan kopyalandı.</figcaption>
+        </figure>
+      </div>
+
+      <!-- display: grid removes the table semantics in some browsers, so the roles are explicit. -->
+      <div class="scroller" id="scroller" role="region" aria-label="Talep satırları">
+        <table class="records" role="table" aria-label="Talepler">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th class="row-number" role="columnheader"><span class="visually-hidden">Satır</span><span aria-hidden="true">2</span></th>
+              <th role="columnheader">Geldi</th>
+              <th role="columnheader">Ad soyad</th>
+              <th role="columnheader">E-posta</th>
+              <th role="columnheader">Hizmet</th>
+              <th role="columnheader">Açıklama</th>
+              <th role="columnheader">Talep no</th>
+            </tr>
+          </thead>
+          <tbody id="records" role="rowgroup">
+            <tr role="row">
+              <th class="row-number" role="rowheader" scope="row">3</th>
+              <td role="cell">3.10.26</td>
+              <td role="cell">ayşe hanım</td>
+              <td role="cell">ayse@example.com</td>
+              <td role="cell">entegrasyon</td>
+              <td role="cell" class="flawed">fiyat? <span class="remark">Neyin fiyatı?</span></td>
+              <td role="cell" class="none">yok</td>
+            </tr>
+            <tr role="row">
+              <th class="row-number" role="rowheader" scope="row">4</th>
+              <td role="cell" class="flawed">10/4 <span class="remark">Nisan mı, Ekim mi?</span></td>
+              <td role="cell">Tolga Er</td>
+              <td role="cell" class="flawed">tolga@example,com <span class="remark">Nokta yerine virgül.</span></td>
+              <td role="cell">API</td>
+              <td role="cell">Stok listesi iki ayrı yerde, eşitlensin istiyor.</td>
+              <td role="cell" class="none">yok</td>
+            </tr>
+            <tr role="row">
+              <th class="row-number" role="rowheader" scope="row">5</th>
+              <td role="cell" class="flawed">dün <span class="remark">Hangi gün?</span></td>
+              <td role="cell">Mehmet</td>
+              <td role="cell" class="flawed"><span class="remark">Boş. Cevap kime gidecek?</span></td>
+              <td role="cell" class="flawed">hepsi <span class="remark">Üçünden hangisi?</span></td>
+              <td role="cell">kolay yolu var mı diyor</td>
+              <td role="cell" class="none">yok</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- The form is the next row of the table. app.js turns the button on once it has
+           started, so the browser never sends the fields by itself. method="post" would
+           still keep them out of the URL. -->
+      <form id="request-form" class="entry" method="post" action="/api/requests" novalidate aria-label="Yeni talep" aria-describedby="demo-notice">
+        <!-- Before the fields, not after them: nobody should read this once their name is already in. -->
+        <p class="notice" id="demo-notice">
+          <strong>Bu bir demo, gerçek bilgi yazmayın.</strong>
+          <span>“Deniz Örnek” ve “deniz@example.com” yeter. Satır veritabanına kaydedilir. {{old-rows}}</span>
+        </p>
+
+        <span class="row-number" id="entry-number" aria-hidden="true">6</span>
+
+        <div class="cell cell-given" data-column="A">
+          <span class="label">Geldi</span>
+          <span class="given">Kaydedince</span>
+        </div>
+
+        <div class="cell cell-input" data-column="B">
+          <label class="label" for="name">Ad soyad</label>
+          <input id="name" name="name" type="text" autocomplete="off" required aria-describedby="name-hint name-error">
+          <p class="visually-hidden" id="name-hint">2–100 karakter.</p>
+          <p class="field-error" id="name-error" hidden></p>
+        </div>
+
+        <div class="cell cell-input" data-column="C">
+          <label class="label" for="email">E-posta</label>
+          <input id="email" name="email" type="email" autocomplete="off" spellcheck="false" required aria-describedby="email-hint email-error">
+          <p class="visually-hidden" id="email-hint">Bir @, sonrasında noktalı bir alan adı. Örneğin ad@example.com.</p>
+          <p class="field-error" id="email-error" hidden></p>
+        </div>
+
+        <div class="cell cell-input cell-select" data-column="D">
+          <label class="label" for="service">Hizmet</label>
+          <select id="service" name="service" required aria-describedby="service-hint service-error">
+            <option value="">Seçin</option>
+            <option value="workflow-automation">İş akışı otomasyonu</option>
+            <option value="api-integration">API ve veri entegrasyonu</option>
+            <option value="ai-triage">AI destekli talep sınıflandırma</option>
+          </select>
+          <p class="visually-hidden" id="service-hint">Üç hizmetten biri. Ne yaptıkları aşağıdaki Hizmetler tablosunda.</p>
+          <p class="field-error" id="service-error" hidden></p>
+        </div>
+
+        <div class="cell cell-input" data-column="E">
+          <label class="label" for="description">Açıklama</label>
+          <textarea id="description" name="description" rows="3" required aria-describedby="description-hint description-error"></textarea>
+          <p class="visually-hidden" id="description-hint">10–2000 karakter. Bugün elle yaptığınız işi yazın.</p>
+          <p class="field-error" id="description-error" hidden></p>
+        </div>
+
+        <div class="cell cell-given" data-column="F">
+          <span class="label">Talep no</span>
+          <span class="given">Kaydedince</span>
+        </div>
+
+        <div class="entry-foot">
+          <button type="submit" id="submit-button" disabled>Talebi kaydet</button>
+          <div class="entry-messages">
+            <p class="form-wait" id="form-wait">Form henüz açılmadı. Bu yazı gitmezse sayfayı yenileyin.</p>
+            <p class="form-status" id="form-status" role="status" tabindex="-1"></p>
+            <p class="form-alert" id="form-alert" role="alert" tabindex="-1"></p>
+            <noscript><p class="form-alert">Talebi kaydetmek için tarayıcınızda JavaScript açık olmalı.</p></noscript>
+          </div>
+        </div>
+      </form>
+
+      <div class="cursor" id="cursor" aria-hidden="true"></div>
+    </section>
+
+    <section class="sheet sheet-services" id="hizmetler" aria-labelledby="hizmetler-title">
+      <div class="letters" aria-hidden="true"><span></span><span>A</span><span>B</span><span>C</span><span>D</span></div>
+      <div class="heading-row">
+        <span class="row-number" aria-hidden="true">1</span>
+        <h2 id="hizmetler-title">Hizmetler</h2>
+      </div>
+      <table class="records" role="table" aria-labelledby="hizmetler-title">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th class="row-number" role="columnheader"><span class="visually-hidden">Satır</span><span aria-hidden="true">2</span></th>
+            <th role="columnheader">Hizmet</th>
+            <th role="columnheader">Ne yapar</th>
+            <th role="columnheader">Kararı kim verir</th>
+            <th role="columnheader"><span class="visually-hidden">Seçim</span></th>
+          </tr>
+        </thead>
+        <tbody role="rowgroup">
+          <tr role="row">
+            <td class="row-number" role="cell" aria-hidden="true">3</td>
+            <th class="service-name" role="rowheader" scope="row">İş akışı otomasyonu</th>
+            <td role="cell">Talep gelince tekrar eden adımlar kendiliğinden yapılır: tabloya satır, sorumluya görev, müşteriye “aldık” yanıtı.</td>
+            <td role="cell">Kuralları siz koyarsınız.</td>
+            <td role="cell"><a class="pick" href="#request-form" data-service="workflow-automation">Bunu seç<span class="visually-hidden">: İş akışı otomasyonu</span></a></td>
+          </tr>
+          <tr role="row">
+            <td class="row-number" role="cell" aria-hidden="true">4</td>
+            <th class="service-name" role="rowheader" scope="row">API ve veri entegrasyonu</th>
+            <td role="cell">Bir programa girilen bilgi ötekilere de geçer, ikinci kez yazılmaz.</td>
+            <td role="cell">Neyin nereye gideceğini siz seçersiniz.</td>
+            <td role="cell"><a class="pick" href="#request-form" data-service="api-integration">Bunu seç<span class="visually-hidden">: API ve veri entegrasyonu</span></a></td>
+          </tr>
+          <tr role="row">
+            <td class="row-number" role="cell" aria-hidden="true">5</td>
+            <th class="service-name" role="rowheader" scope="row">AI destekli talep sınıflandırma</th>
+            <td role="cell">Talebin konusu ve aciliyeti önerilir.</td>
+            <td role="cell">Öneriyi ekibinizden biri onaylar ya da düzeltir.</td>
+            <td role="cell"><a class="pick" href="#request-form" data-service="ai-triage">Bunu seç<span class="visually-hidden">: AI destekli talep sınıflandırma</span></a></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="sheet sheet-rules" id="kurallar" aria-labelledby="kurallar-title">
+      <div class="letters" aria-hidden="true"><span></span><span>A</span><span>B</span><span>C</span></div>
+      <div class="heading-row">
+        <span class="row-number" aria-hidden="true">1</span>
+        <h2 id="kurallar-title">Kurallar</h2>
+      </div>
+      <table class="records" role="table" aria-labelledby="kurallar-title">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th class="row-number" role="columnheader"><span class="visually-hidden">Satır</span><span aria-hidden="true">2</span></th>
+            <th role="columnheader">Sütun</th>
+            <th role="columnheader">Elle yazılınca</th>
+            <th role="columnheader">Formda</th>
+          </tr>
+        </thead>
+        <tbody role="rowgroup">
+          <tr role="row"><td class="row-number" role="cell" aria-hidden="true">3</td><th role="rowheader" scope="row">Geldi</th><td role="cell" class="by-hand">10/4</td><td role="cell">Tarihi ve saati veritabanı yazar.</td></tr>
+          <tr role="row"><td class="row-number" role="cell" aria-hidden="true">4</td><th role="rowheader" scope="row">Ad soyad</th><td role="cell" class="by-hand">ayşe hanım</td><td role="cell">2–100 karakter. Soyadı yazılmış mı diye bakmaz.</td></tr>
+          <tr role="row"><td class="row-number" role="cell" aria-hidden="true">5</td><th role="rowheader" scope="row">E-posta</th><td role="cell" class="by-hand">tolga@example,com</td><td role="cell">Bir @, sonrasında noktalı bir alan adı, en fazla 254 karakter. Adresin gerçekten var olduğunu kanıtlamaz.</td></tr>
+          <tr role="row"><td class="row-number" role="cell" aria-hidden="true">6</td><th role="rowheader" scope="row">Hizmet</th><td role="cell" class="by-hand">hepsi</td><td role="cell">Üç hizmetten biri.</td></tr>
+          <tr role="row"><td class="row-number" role="cell" aria-hidden="true">7</td><th role="rowheader" scope="row">Açıklama</th><td role="cell" class="by-hand">fiyat?</td><td role="cell">10–2000 karakter.</td></tr>
+          <tr role="row"><td class="row-number" role="cell" aria-hidden="true">8</td><th role="rowheader" scope="row">Talep no</th><td role="cell" class="by-hand">yok</td><td role="cell">Kayıt tamamlanınca veritabanı verir.</td></tr>
+        </tbody>
+      </table>
+      <div class="facts">
+        <span class="row-number" aria-hidden="true">9</span>
+        <ul>
+          <li>Kurallar iki kez çalışır: önce tarayıcıda, sonra sunucuda. Sunucu kabul etmezse satır kaydedilmez.</li>
+          <li>Sunucudan yanıt gelmezse sayfa “kaydedildi” demez, talebi kendiliğinden yeniden de göndermez.</li>
+          <li>Kaydettiğiniz satır yalnız size görünür ve sayfayı yenileyince tablodan gider. Kayıtları listeleyen bir adres yok. {{old-rows}}</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>
+      Örnek Otomasyon kurgusal bir şirkettir: hizmet verilmez, yapay zekâ ya da otomasyon çalıştırılmaz.
+      Tablodaki ilk satırlar uydurmadır, sarı satır gerçekten çalışır.
+    </p>
+    <p>Görkem Çetinkaya’nın bir çalışması. <a href="https://github.com/gorkem-cetinkaya/service-requests">Kaynak kodu GitHub’da.</a></p>
+  </footer>
+
+  <nav class="tabs" aria-label="Sayfadaki tablolar">
+    <a href="#talepler" aria-current="true">Talepler</a>
+    <a href="#hizmetler">Hizmetler</a>
+    <a href="#kurallar">Kurallar</a>
+  </nav>
+</body>
+</html>
