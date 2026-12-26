@@ -68,6 +68,13 @@ function showValidationSummary() {
   alertIsValidationSummary = true;
 }
 
+function clearValidationSummaryIfResolved() {
+  const anyFieldMarked = FIELDS.some((name) => form.elements[name].hasAttribute("aria-invalid"));
+  if (alertIsValidationSummary && !anyFieldMarked) {
+    showMessage("alert", "");
+  }
+}
+
 function setSubmitting(value) {
   isSubmitting = value;
   // Lock the fields as well as the button: anything typed while waiting would
@@ -251,10 +258,7 @@ form.addEventListener("input", (event) => {
   }
 
   showFieldError(field, validate(readValues())[field]);
-  const anyFieldMarked = FIELDS.some((name) => form.elements[name].hasAttribute("aria-invalid"));
-  if (alertIsValidationSummary && !anyFieldMarked) {
-    showMessage("alert", "");
-  }
+  clearValidationSummaryIfResolved();
 });
 
 // The whole cell is the field, also below a single line of text.
@@ -292,6 +296,7 @@ for (const link of document.querySelectorAll("[data-service]")) {
     if (isSubmitting) return;
     form.elements.service.value = link.dataset.service;
     showFieldError("service", null);
+    clearValidationSummaryIfResolved();
     form.elements.service.focus();
   });
 }

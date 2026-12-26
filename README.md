@@ -41,7 +41,7 @@ Then open <http://localhost:8080>. If the page isn't there yet, reload it after 
 | `tests/ServiceRequests.Web.Tests` | 156 | Rules, API answers, limits, headers, and that the page says what the server does |
 | `tests/ServiceRequests.Web.IntegrationTests` | 7 | Saving, restarting, deleting old rows, losing the database, losing an answer and what reaches the logs, with a real PostgreSQL in Docker |
 | `tests/client` | 100 | The rules in the browser, and that the form really rejects the mistakes shown in the first rows |
-| `tests/browser` | 12 | Clicking through the page in Chrome: what it says after an unclear answer, and which tab is marked |
+| `tests/browser` | 17 | Clicking through the page in Chrome: what it says after an unclear answer, when a warning goes, and which tab is marked |
 
 They need the .NET 10 SDK, Node.js 22 or newer and a running Docker. The last ones also need Chrome and the page from the command above. GitHub runs them all on every push and on pull requests.
 
