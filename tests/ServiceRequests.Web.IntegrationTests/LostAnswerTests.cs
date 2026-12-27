@@ -82,8 +82,8 @@ public class LostAnswerTests(PostgresContainer database) : IClassFixture<Postgre
         var firstId = (Guid)(await insert.ExecuteScalarAsync())!;
 
         var second = Requests.PostAsync(client, Requests.ValidJson, key);
-        await Task.WhenAny(second, Task.Delay(500));
-        Assert.False(second.IsCompleted, "The second request was answered while the first one was still open.");
+        await SeeItWaitInTheDatabaseAsync();
+        Assert.False(second.IsCompleted);
         await (firstIsSaved ? first.CommitAsync() : first.RollbackAsync());
 
         Assert.Equal(firstIsSaved, firstId == await RequestIdAsync(await second));
@@ -93,6 +93,7 @@ public class LostAnswerTests(PostgresContainer database) : IClassFixture<Postgre
     [Theory]
     [InlineData("Deniz Örnek", "Deniz Başka")]
     [InlineData("deniz.ornek@", "deniz.baska@")]
+    [InlineData("deniz.ornek@", "Deniz.ornek@")]
     [InlineData("api-integration", "ai-triage")]
     [InlineData("gerçek PostgreSQL", "başka bir metin")]
     public async Task The_key_of_one_request_does_not_work_for_another(string before, string after)
@@ -119,6 +120,21 @@ public class LostAnswerTests(PostgresContainer database) : IClassFixture<Postgre
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         return body.RootElement.GetProperty("requestId").GetGuid();
+    }
+
+    /// <summary>Returns as soon as PostgreSQL itself lists an insert that waits for another one.</summary>
+    private async Task SeeItWaitInTheDatabaseAsync()
+    {
+        const string waiting = """
+            SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                           WHERE wait_event_type = 'Lock' AND query LIKE 'INSERT INTO service_requests%')
+            """;
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (!(bool)(await database.ExecuteAsync(waiting))!)
+        {
+            Assert.True(DateTime.UtcNow < deadline, "The second request didn't wait for the first one.");
+            await Task.Delay(20);
+        }
     }
 
     private async Task<long> CountRowsAsync(Guid key) =>

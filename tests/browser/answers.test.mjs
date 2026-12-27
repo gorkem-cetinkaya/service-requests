@@ -18,18 +18,23 @@ beforeEach(async () => {
 });
 
 for (const [what, status, body] of [
-  ["a 500 of the app", 500, { title: "Talebinizin kaydedildiğini doğrulayamadık. Aynı Idempotency-Key ile yeniden gönderirseniz ikinci bir kayıt oluşmaz." }],
+  ["a 500 of the app", 500, { title: "Talebinizin kaydedildiğini doğrulayamadık. Aynı Idempotency-Key ve aynı bilgilerle yeniden gönderirseniz ikinci bir kayıt oluşmaz." }],
   ["a 502 of something in front of it, with a title of its own", 502, { title: "Bad gateway" }],
   ["a 201 without a valid id", 201, { requestId: "17" }],
+  ["a 201 that breaks off", 201, '{"requestId":"0b1d3c52-6f0e-4a7b-9d2c-5e8f7a6b4c3d","crea'],
 ]) {
   test(`${what}: the page can't tell whether it was stored, but it can be sent again`, async () => {
-    await form.answer("*/api/requests", status, body);
+    const requests = await form.answer("*/api/requests", status, body);
     await form.click(SAVE);
     const warning = await form.warning();
     assert.match(warning, /kaydedilip kaydedilmediğini doğrulayamıyoruz/);
     assert.equal(warning.split(SAFE_TO_SEND_AGAIN).length, 2); // said once
     assert.equal(await form.run(() => document.getElementById("name").value), "Deniz Örnek");
     assert.equal(await form.run(() => document.querySelectorAll("tr.saved").length), 0);
+
+    await form.save();
+    const [first, again] = form.keys(requests);
+    assert.equal(again, first);
   });
 }
 

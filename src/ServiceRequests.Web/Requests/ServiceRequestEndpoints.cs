@@ -31,12 +31,18 @@ public static class ServiceRequestEndpoints
                 title: "İstek gövdesi JSON olmalıdır (Content-Type: application/json).");
         }
 
-        // Without a key a repeated request couldn't be told from a new one.
-        if (!Guid.TryParse(request.Headers[KeyHeader].ToString(), out var key))
+        // Without a key a repeated request couldn't be told from a new one. All zeros is
+        // what a client sends that forgot to fill it in.
+        var keyText = request.Headers[KeyHeader].ToString();
+        if (!Guid.TryParse(keyText, out var key) || key == Guid.Empty)
         {
             return TypedResults.Problem(
                 statusCode: StatusCodes.Status400BadRequest,
-                title: $"{KeyHeader} başlığı eksik veya geçerli bir UUID değil.");
+                // A page that was open before the update sends no key and shows this to the visitor.
+                title: keyText.Length == 0
+                    ? "Bu gönderim işlenmedi. Formun eski bir sürümü açık olabilir. Bilgilerinizi kopyalayıp sayfayı yenileyin. " +
+                      "Önceki bir denemede yanıt alamadıysanız o talep kaydedilmiş olabilir."
+                    : $"{KeyHeader} başlığı geçerli bir UUID değil.");
         }
 
         // Bodies over 32 KiB get 413: at once when Content-Length says so,
@@ -99,7 +105,7 @@ public static class ServiceRequestEndpoints
                     ? TypedResults.Created((string?)null, new CreateServiceRequestResponse(stored.Id, stored.CreatedAt))
                     : TypedResults.Problem(
                         statusCode: StatusCodes.Status422UnprocessableEntity,
-                        title: $"Bu {KeyHeader} başka bilgilerle kullanılmış. Talebiniz kaydedilmedi.");
+                        title: "Bu gönderim önceki taleple eşleşmedi. Önceki kayıt değiştirilmedi.");
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -112,7 +118,7 @@ public static class ServiceRequestEndpoints
 
                 return TypedResults.Problem(
                     statusCode: StatusCodes.Status500InternalServerError,
-                    title: $"Talebinizin kaydedildiğini doğrulayamadık. Aynı {KeyHeader} ile yeniden gönderirseniz ikinci bir kayıt oluşmaz.");
+                    title: $"Talebinizin kaydedildiğini doğrulayamadık. Aynı {KeyHeader} ve aynı bilgilerle yeniden gönderirseniz ikinci bir kayıt oluşmaz.");
             }
         }
     }

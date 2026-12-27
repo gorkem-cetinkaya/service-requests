@@ -35,6 +35,9 @@ export async function openForm() {
       await until(() => page.run(() => !document.getElementById("submit-button").disabled), "an answer");
     },
 
+    /** The key each of these requests was sent with. */
+    keys: (requests) => requests.map(({ headers }) => headers["Idempotency-Key"]),
+
     state: () =>
       page.run(() => ({
         warning: document.getElementById("form-alert").textContent,

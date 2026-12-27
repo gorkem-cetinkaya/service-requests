@@ -234,16 +234,16 @@ form.addEventListener("submit", async (event) => {
       showMessage(
         "alert",
         "Kısa sürede çok fazla talep gönderildi, bu gönderim işlenmedi. " +
-        (result.retryAfter ? `Lütfen yaklaşık ${result.retryAfter} saniye sonra` : "Lütfen biraz sonra") +
-        " tekrar deneyin. Bilgileriniz formda duruyor.",
+        (result.retryAfter ? `Lütfen yaklaşık ${result.retryAfter} saniye bekleyin. ` : "Lütfen biraz bekleyin. ") +
+        "Sayfayı yenilemeden aynı bilgilerle tekrar deneyin.",
       );
       alertMessage.focus();
       break;
     case "too-large":
+      // Like 429, this says nothing about an earlier try.
       showMessage(
         "alert",
-        "Gönderilen bilgiler izin verilen boyutu aşıyor; talebiniz kaydedilmedi. " +
-        "Lütfen açıklamayı kısaltıp tekrar deneyin.",
+        "Bu gönderim boyut sınırını aştı. Açıklamayı kısaltırsanız yeni bir talep göndermiş olursunuz.",
       );
       alertMessage.focus();
       break;

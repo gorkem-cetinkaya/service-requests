@@ -12,13 +12,13 @@ Built with ASP.NET Core 10 (Minimal API), PostgreSQL 17 and plain HTML, CSS and 
 
 1. **In the browser**, `validation.js` checks the four fields. If one is wrong, nothing is sent. Otherwise the page gives the request a random key and sends both.
 2. **On the server**, `ServiceRequestValidator` checks the same rules again. The server has the last word.
-3. **In the database**, the row is inserted with parameters inside a transaction. PostgreSQL sets the id and the time. If a row with the same key is already there, nothing is inserted and the answer has the id and time of that row.
+3. **In the database**, the row is inserted with parameters inside a transaction. PostgreSQL assigns an id and a timestamp when it saves a request. A retry with the same key and the same four field values returns the original id and timestamp. If the key belongs to a different valid request, the server returns `422` and leaves the original row alone.
 4. **Back on the page**, the row turns green only after the commit, when the answer is `201` with a valid id.
 
 ## Decisions worth a look
 
 - **The page only claims what it knows.** After a timeout or a lost connection it says that it can't tell whether the request was saved. Sending it again is up to the visitor.
-- **Sending it again doesn't store it twice.** The page uses the same key for the same request until the server confirms it, and the key is unique in the table. If a request arrives twice at the same moment, the second one waits for the first. Once it is confirmed, the same text is a new request with a new key. One test loses the first answer on purpose, another sends the same request ten times at once. Both find one row.
+- **Sending it again doesn't store it twice.** The page uses the same key for the same request until it receives a `201` response with a valid request id, and the key is unique in the table. If a request arrives twice at the same moment, the second one waits for the first. Tests lose the first answer on purpose, save another request in between, and send the same one ten times at once. They don't only count the rows, they also compare the id with the one in the lost answer.
 - **The browser and the server count alike.** Both trim the same characters and count Unicode code points, as PostgreSQL does. C# and JavaScript don't do that by default, so the two versions of the rules are tested with the same cases and the same messages.
 - **Errors stay on the server.** A failed insert returns a general message, and the cause goes to the app's log. PostgreSQL keeps a log of its own. By default it writes a refused row there with everything in it, which `compose.yaml` turns off. One test makes an insert fail in two ways and checks that neither log shows what was typed or the database password. Any other database needs a look at its own settings.
 - **Requests are limited.** The API takes 20 requests a minute and bodies of up to 32 KiB, also when their length isn't announced.
@@ -39,12 +39,12 @@ Then open <http://localhost:8080>. If the page isn't there yet, reload it after 
 
 | Tests | Count | What they check |
 | --- | --- | --- |
-| `tests/ServiceRequests.Web.Tests` | 162 | Rules, API answers, limits, headers, and that the page says what the server does |
-| `tests/ServiceRequests.Web.IntegrationTests` | 16 | Saving, sending a request again, restarting, updating an older table, deleting old rows, losing the database and what reaches the logs, with a real PostgreSQL in Docker |
+| `tests/ServiceRequests.Web.Tests` | 163 | Rules, API answers, limits, headers, and that the page says what the server does |
+| `tests/ServiceRequests.Web.IntegrationTests` | 17 | Saving, sending a request again, restarting, updating an older table, deleting old rows, losing the database and what reaches the logs, with a real PostgreSQL in Docker |
 | `tests/client` | 100 | The rules in the browser, and that the form really rejects the mistakes shown in the first rows |
-| `tests/browser` | 21 | Clicking through the page in Chrome: what it says after an unclear answer, what it sends the next time, when a warning goes, and which tab is marked |
+| `tests/browser` | 26 | Clicking through the page in Chrome: what it says after an unclear answer, what it sends the next time, when a warning goes, and which tab is marked |
 
-They need the .NET 10 SDK, Node.js 22 or newer and a running Docker. The last ones also need Chrome and the page from the command above, where one of them saves a made-up request. GitHub runs them all on every push and on pull requests.
+They need the .NET 10 SDK, Node.js 22 or newer and a running Docker. The last ones also need Chrome and the page from the command above, where two of them save made-up requests. GitHub runs them all on every push and on pull requests.
 
 ```bash
 dotnet test ServiceRequests.slnx
@@ -54,9 +54,11 @@ node --test tests/browser/*.test.mjs
 
 ## API
 
-`POST /api/requests` with `Content-Type: application/json` and an `Idempotency-Key`. The key is a UUID you make up for each new request. Send the same one again when you repeat a request.
+```http
+POST /api/requests
+Content-Type: application/json
+Idempotency-Key: 5f0c9b1e7a3d4e2f8b6c1d0a9e8f7b6c
 
-```json
 {
   "name": "Deniz Örnek",
   "email": "deniz.ornek@example.com",
@@ -65,17 +67,19 @@ node --test tests/browser/*.test.mjs
 }
 ```
 
-`service` is `workflow-automation`, `api-integration` or `ai-triage`.
+`service` is `workflow-automation`, `api-integration` or `ai-triage`, exactly as written here. Spaces around the other three values are removed.
+
+Generate a fresh random key for each new request. Keep it for retries. The page writes 16 random bytes as 32 hexadecimal digits, and a UUID with hyphens works too. The server can recognise a retry only while it still has the original row.
 
 | Status | Meaning |
 | --- | --- |
-| `201` | Saved, now or when the same request arrived before. The answer has `requestId` and `createdAt` |
+| `201` | Saved, now or by an earlier try with the same key. The answer has `requestId` and `createdAt` |
 | `400` | No valid key, or not a JSON object. If only the fields are wrong, `errors` lists them by name |
 | `413` | Larger than 32 KiB |
 | `415` | Not sent as `application/json` |
-| `422` | The key belongs to a request with other fields. Nothing is saved |
+| `422` | The key belongs to a request with other values. This attempt changes nothing. The original request is still saved |
 | `429` | Too many requests. `Retry-After` says how long to wait |
-| `500` | The server can't confirm that the request was saved. Repeat it with the same key |
+| `500` | The server can't confirm that the request was saved. Repeat the same values with the same key |
 
 `GET /health` returns the running commit if the host names it, as Render does, and otherwise `null`. It doesn't check the database.
 
@@ -87,12 +91,12 @@ node --test tests/browser/*.test.mjs
 Host=<host>;Port=5432;Database=<database>;Username=<user>;Password=<password>;SSL Mode=VerifyFull;Channel Binding=Require
 ```
 
-The app creates its table when it starts and adds the key column to an older one. If it can't reach the database, it exits instead of running without one.
+The app creates its table when it starts and adds the key column to an older one. While a version from before the keys still answers requests, a retry can be stored twice. If it can't reach the database, it exits instead of running without one.
 
 ## Known limits
 
 - All visitors share one rate limit, so one of them can use it up for the others.
-- The page keeps a key only while it stays open, and only for the same text. After a reload or a change it is a new request, even if the first one was saved.
+- The page remembers each unconfirmed request until you reload or leave. Change a field and you get a different key. Go back to the original values before confirmation and the page reuses the original key. After confirmation, submitting those values again starts a new request.
 - The e-mail check looks at the format only. Quoted names and non-ASCII letters before the `@` are rejected.
 - Where deletion is switched on, old rows go once an hour while the app runs. While it sleeps, they wait.
 - The form needs JavaScript. The page has been tested in Chrome, in Firefox and in Safari on a simulated iPhone, not with a screen reader.

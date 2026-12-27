@@ -30,6 +30,8 @@ export async function openChrome() {
 
   const profile = await mkdtemp(join(tmpdir(), "chrome-"));
   const options = ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run"];
+  // Without this a Mac may ask for its keychain, which a new profile doesn't have.
+  if (process.platform === "darwin") options.push("--use-mock-keychain");
   // Not every server lets Chrome build its sandbox. The only page opened here is our own.
   if (process.env.GITHUB_ACTIONS) options.push("--no-sandbox");
   const chrome = spawn(program, [...options, "about:blank"], { stdio: "ignore" });
@@ -124,18 +126,26 @@ function controls(send, on) {
     /** Requests to these addresses fail as if the connection were lost. */
     block: (...urls) => send("Network.setBlockedURLs", { urls }),
 
-    /** Requests to this address get this answer and never reach the server. The returned list fills up with them. */
-    async answer(urlPattern, status, body) {
+    /** Requests to this address get this answer and never reach the server. The returned list fills up with them. A text is sent as it is. */
+    async answer(urlPattern, status, body, headers = {}) {
       const requests = [];
       const answer = {
         responseCode: status,
-        responseHeaders: [{ name: "Content-Type", value: "application/json" }],
-        body: Buffer.from(JSON.stringify(body)).toString("base64"),
+        responseHeaders: Object.entries({ "Content-Type": "application/json", ...headers }).map(([name, value]) => ({ name, value })),
+        body: Buffer.from(typeof body === "string" ? body : JSON.stringify(body)).toString("base64"),
       };
       on("Fetch.requestPaused", ({ requestId, request }) => {
         requests.push(request);
         return send("Fetch.fulfillRequest", { requestId, ...answer });
       });
+      await send("Fetch.enable", { patterns: [{ urlPattern }] });
+      return requests;
+    },
+
+    /** Requests to this address are never answered. The returned list fills up with them. */
+    async neverAnswer(urlPattern) {
+      const requests = [];
+      on("Fetch.requestPaused", ({ request }) => requests.push(request));
       await send("Fetch.enable", { patterns: [{ urlPattern }] });
       return requests;
     },

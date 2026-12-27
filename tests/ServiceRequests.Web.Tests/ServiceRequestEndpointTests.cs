@@ -161,10 +161,11 @@ public class ServiceRequestEndpointTests
     }
 
     [Theory]
-    [InlineData("")] // no header at all
-    [InlineData("17")]
-    [InlineData("0b1d3c52-6f0e-4a7b-9d2c-5e8f7a6b4c3d, 0b1d3c52-6f0e-4a7b-9d2c-5e8f7a6b4c3d")]
-    public async Task Request_without_a_valid_key_returns_400_and_saves_nothing(string key)
+    [InlineData("", "Formun eski bir sürümü açık olabilir.")] // no header at all
+    [InlineData("17", "Idempotency-Key başlığı geçerli bir UUID değil.")]
+    [InlineData("0b1d3c52-6f0e-4a7b-9d2c-5e8f7a6b4c3d, 0b1d3c52-6f0e-4a7b-9d2c-5e8f7a6b4c3d", "Idempotency-Key başlığı geçerli bir UUID değil.")]
+    [InlineData("00000000-0000-0000-0000-000000000000", "Idempotency-Key başlığı geçerli bir UUID değil.")]
+    public async Task Request_without_a_valid_key_returns_400_and_saves_nothing(string key, string reason)
     {
         var store = new RecordingStore();
         await using var app = new TestApp(store);
@@ -173,7 +174,7 @@ public class ServiceRequestEndpointTests
         var response = await PostAsync(client, new StringContent(ValidJson, Encoding.UTF8, "application/json"), key);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Contains("Idempotency-Key başlığı eksik veya geçerli bir UUID değil.", await response.Content.ReadAsStringAsync());
+        Assert.Contains(reason, await response.Content.ReadAsStringAsync());
         Assert.Empty(store.Saved);
     }
 
@@ -188,7 +189,7 @@ public class ServiceRequestEndpointTests
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
         var text = await response.Content.ReadAsStringAsync();
-        Assert.Contains("Talebiniz kaydedilmedi.", text);
+        Assert.Contains("Önceki kayıt değiştirilmedi.", text);
         Assert.DoesNotContain("requestId", text);
     }
 
@@ -204,7 +205,7 @@ public class ServiceRequestEndpointTests
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
 
         var text = await response.Content.ReadAsStringAsync();
-        Assert.Contains("Talebinizin kaydedildiğini doğrulayamadık. Aynı Idempotency-Key ile yeniden gönderirseniz ikinci bir kayıt oluşmaz.", text);
+        Assert.Contains("Talebinizin kaydedildiğini doğrulayamadık. Aynı Idempotency-Key ve aynı bilgilerle yeniden gönderirseniz ikinci bir kayıt oluşmaz.", text);
         Assert.DoesNotContain("requestId", text);
         Assert.DoesNotContain(FailingStore.SecretDetail, text);
         Assert.DoesNotContain("INSERT", text);
