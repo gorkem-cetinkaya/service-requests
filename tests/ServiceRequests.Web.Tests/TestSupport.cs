@@ -19,7 +19,19 @@ internal static class TestRequests
         """;
 
     public static Task<HttpResponseMessage> PostJsonAsync(HttpClient client, string json) =>
-        client.PostAsync("/api/requests", new StringContent(json, Encoding.UTF8, "application/json"));
+        PostAsync(client, new StringContent(json, Encoding.UTF8, "application/json"));
+
+    /// <summary>Every call is a new request. Pass a <paramref name="key"/> to choose it, or an empty one to leave it out.</summary>
+    public static Task<HttpResponseMessage> PostAsync(HttpClient client, HttpContent content, string? key = null)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/requests") { Content = content };
+        if (key != "")
+        {
+            request.Headers.Add("Idempotency-Key", key ?? Guid.NewGuid().ToString());
+        }
+
+        return client.SendAsync(request);
+    }
 }
 
 /// <summary>
@@ -47,18 +59,22 @@ internal sealed class TestApp(IServiceRequestStore store, IReadOnlyDictionary<st
 
 internal sealed class RecordingStore : IServiceRequestStore
 {
-    public StoredRequest Returned { get; } = new(Guid.NewGuid(), new DateTimeOffset(2026, 12, 25, 8, 30, 0, TimeSpan.Zero));
+    /// <summary>The answer to every request. Null stands for a key that belongs to another request.</summary>
+    public StoredRequest? Returned { get; init; } = new(Guid.NewGuid(), new DateTimeOffset(2026, 12, 25, 8, 30, 0, TimeSpan.Zero));
 
     public List<ServiceRequestInput> Saved { get; } = [];
+
+    public List<Guid> Keys { get; } = [];
 
     /// <summary>Completes with the age passed to the first deletion of old requests.</summary>
     public TaskCompletionSource<TimeSpan> FirstDeletion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public Task<StoredRequest> InsertAsync(ServiceRequestInput request, CancellationToken cancellationToken)
+    public Task<StoredRequest?> SaveAsync(Guid key, ServiceRequestInput request, CancellationToken cancellationToken)
     {
         lock (Saved)
         {
             Saved.Add(request);
+            Keys.Add(key);
         }
 
         return Task.FromResult(Returned);
@@ -75,7 +91,7 @@ internal sealed class FailingStore : IServiceRequestStore
 {
     public const string SecretDetail = "Password=super-secret";
 
-    public Task<StoredRequest> InsertAsync(ServiceRequestInput request, CancellationToken cancellationToken) =>
+    public Task<StoredRequest?> SaveAsync(Guid key, ServiceRequestInput request, CancellationToken cancellationToken) =>
         throw new NpgsqlException($"INSERT INTO service_requests failed (Host=db;{SecretDetail})");
 
     public Task<int> DeleteOlderThanAsync(TimeSpan age, CancellationToken cancellationToken) =>

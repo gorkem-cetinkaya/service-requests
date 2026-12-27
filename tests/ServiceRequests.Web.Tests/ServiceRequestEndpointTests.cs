@@ -26,7 +26,7 @@ public class ServiceRequestEndpointTests
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(store.Returned.Id, body.GetProperty("requestId").GetGuid());
+        Assert.Equal(store.Returned!.Id, body.GetProperty("requestId").GetGuid());
         Assert.Equal(store.Returned.CreatedAt, body.GetProperty("createdAt").GetDateTimeOffset());
 
         var saved = Assert.Single(store.Saved);
@@ -139,10 +139,57 @@ public class ServiceRequestEndpointTests
         await using var app = new TestApp(store);
         using var client = app.CreateClient();
 
-        var response = await client.PostAsync("/api/requests", new StringContent(ValidJson, Encoding.UTF8, "text/plain"));
+        var response = await PostAsync(client, new StringContent(ValidJson, Encoding.UTF8, "text/plain"));
 
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
         Assert.Empty(store.Saved);
+    }
+
+    [Theory]
+    [InlineData("0b1d3c52-6f0e-4a7b-9d2c-5e8f7a6b4c3d")]
+    [InlineData("0b1d3c526f0e4a7b9d2c5e8f7a6b4c3d")] // as the page sends it
+    public async Task Key_of_the_request_reaches_the_store(string key)
+    {
+        var store = new RecordingStore();
+        await using var app = new TestApp(store);
+        using var client = app.CreateClient();
+
+        var response = await PostAsync(client, new StringContent(ValidJson, Encoding.UTF8, "application/json"), key);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(Guid.Parse(key), Assert.Single(store.Keys));
+    }
+
+    [Theory]
+    [InlineData("")] // no header at all
+    [InlineData("17")]
+    [InlineData("0b1d3c52-6f0e-4a7b-9d2c-5e8f7a6b4c3d, 0b1d3c52-6f0e-4a7b-9d2c-5e8f7a6b4c3d")]
+    public async Task Request_without_a_valid_key_returns_400_and_saves_nothing(string key)
+    {
+        var store = new RecordingStore();
+        await using var app = new TestApp(store);
+        using var client = app.CreateClient();
+
+        var response = await PostAsync(client, new StringContent(ValidJson, Encoding.UTF8, "application/json"), key);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("Idempotency-Key başlığı eksik veya geçerli bir UUID değil.", await response.Content.ReadAsStringAsync());
+        Assert.Empty(store.Saved);
+    }
+
+    [Fact]
+    public async Task Key_of_another_request_returns_422_and_no_id()
+    {
+        await using var app = new TestApp(new RecordingStore { Returned = null });
+        using var client = app.CreateClient();
+
+        var response = await PostJsonAsync(client, ValidJson);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.Contains("Talebiniz kaydedilmedi.", text);
+        Assert.DoesNotContain("requestId", text);
     }
 
     [Fact]
@@ -157,7 +204,7 @@ public class ServiceRequestEndpointTests
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
 
         var text = await response.Content.ReadAsStringAsync();
-        Assert.Contains("Talebinizin kaydedildiğini doğrulayamadık. Yeniden gönderirseniz ikinci bir kayıt oluşabilir.", text);
+        Assert.Contains("Talebinizin kaydedildiğini doğrulayamadık. Aynı Idempotency-Key ile yeniden gönderirseniz ikinci bir kayıt oluşmaz.", text);
         Assert.DoesNotContain("requestId", text);
         Assert.DoesNotContain(FailingStore.SecretDetail, text);
         Assert.DoesNotContain("INSERT", text);

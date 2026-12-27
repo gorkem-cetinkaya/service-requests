@@ -124,15 +124,33 @@ function controls(send, on) {
     /** Requests to these addresses fail as if the connection were lost. */
     block: (...urls) => send("Network.setBlockedURLs", { urls }),
 
-    /** Requests to this address get this answer and never reach the server. */
+    /** Requests to this address get this answer and never reach the server. The returned list fills up with them. */
     async answer(urlPattern, status, body) {
+      const requests = [];
       const answer = {
         responseCode: status,
         responseHeaders: [{ name: "Content-Type", value: "application/json" }],
         body: Buffer.from(JSON.stringify(body)).toString("base64"),
       };
-      on("Fetch.requestPaused", ({ requestId }) => send("Fetch.fulfillRequest", { requestId, ...answer }));
+      on("Fetch.requestPaused", ({ requestId, request }) => {
+        requests.push(request);
+        return send("Fetch.fulfillRequest", { requestId, ...answer });
+      });
       await send("Fetch.enable", { patterns: [{ urlPattern }] });
+      return requests;
+    },
+
+    /** The server gets the next request to this address, but the page doesn't get the answer. The returned list does. */
+    async loseTheNextAnswer(urlPattern) {
+      const answers = [];
+      on("Fetch.requestPaused", async ({ requestId }) => {
+        const { body, base64Encoded } = await send("Fetch.getResponseBody", { requestId });
+        answers.push(JSON.parse(base64Encoded ? Buffer.from(body, "base64") : body));
+        await send("Fetch.failRequest", { requestId, errorReason: "ConnectionReset" });
+        await send("Fetch.disable");
+      });
+      await send("Fetch.enable", { patterns: [{ urlPattern, requestStage: "Response" }] });
+      return answers;
     },
 
     async open(url) {

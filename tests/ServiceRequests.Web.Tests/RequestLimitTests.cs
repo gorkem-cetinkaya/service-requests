@@ -74,7 +74,7 @@ public class RequestLimitTests
             ? new StringContent(json, Encoding.UTF8, "application/json")
             : new UnknownLengthContent(Encoding.UTF8.GetBytes(json), "application/json");
 
-        var response = await client.PostAsync("/api/requests", content);
+        var response = await PostAsync(client, content);
 
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);

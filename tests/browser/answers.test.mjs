@@ -3,7 +3,7 @@ import { after, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { CHOOSE_THIS, openForm, SAVE } from "./form.mjs";
 
-const MAY_BE_STORED_TWICE = "Yeniden gönderirseniz ikinci bir kayıt oluşabilir.";
+const SAFE_TO_SEND_AGAIN = "Sayfayı yenilemeden, aynı bilgilerle yeniden gönderirseniz ikinci bir kayıt oluşmaz.";
 
 let form;
 before(async () => {
@@ -18,14 +18,16 @@ beforeEach(async () => {
 });
 
 for (const [what, status, body] of [
-  ["a 500 of the app", 500, { title: "Talebinizin kaydedildiğini doğrulayamadık. Yeniden gönderirseniz ikinci bir kayıt oluşabilir." }],
+  ["a 500 of the app", 500, { title: "Talebinizin kaydedildiğini doğrulayamadık. Aynı Idempotency-Key ile yeniden gönderirseniz ikinci bir kayıt oluşmaz." }],
   ["a 502 of something in front of it, with a title of its own", 502, { title: "Bad gateway" }],
   ["a 201 without a valid id", 201, { requestId: "17" }],
 ]) {
-  test(`${what}: the request may be stored, and the page says so`, async () => {
+  test(`${what}: the page can't tell whether it was stored, but it can be sent again`, async () => {
     await form.answer("*/api/requests", status, body);
     await form.click(SAVE);
-    assert.equal((await form.warning()).split(MAY_BE_STORED_TWICE).length, 2); // said once
+    const warning = await form.warning();
+    assert.match(warning, /kaydedilip kaydedilmediğini doğrulayamıyoruz/);
+    assert.equal(warning.split(SAFE_TO_SEND_AGAIN).length, 2); // said once
     assert.equal(await form.run(() => document.getElementById("name").value), "Deniz Örnek");
     assert.equal(await form.run(() => document.querySelectorAll("tr.saved").length), 0);
   });

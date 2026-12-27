@@ -138,4 +138,29 @@ public class PostgresPersistenceTests(PostgresContainer database) : IClassFixtur
         command.Parameters.AddWithValue("id", requestId);
         Assert.Equal(1L, await command.ExecuteScalarAsync());
     }
+
+    [Fact]
+    public async Task A_table_from_before_the_keys_gets_the_column_and_keeps_its_rows()
+    {
+        await using (var first = new RealDatabaseApp(database.ConnectionString))
+        {
+            using var client = first.CreateClient(); // creates the table
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health")).StatusCode);
+        }
+
+        await database.ExecuteAsync("ALTER TABLE service_requests DROP COLUMN IF EXISTS idempotency_key");
+        var old = await InsertCreatedDaysAgoAsync(1);
+        var older = await InsertCreatedDaysAgoAsync(2);
+
+        await using var second = new RealDatabaseApp(database.ConnectionString);
+        using var secondClient = second.CreateClient();
+        var key = Guid.NewGuid();
+        var saved = await Requests.PostAsync(secondClient, Requests.ValidJson, key);
+        var again = await Requests.PostAsync(secondClient, Requests.ValidJson, key);
+
+        Assert.Equal(HttpStatusCode.Created, saved.StatusCode);
+        Assert.Equal(await saved.Content.ReadAsStringAsync(), await again.Content.ReadAsStringAsync());
+        Assert.True(await ExistsAsync(old));
+        Assert.True(await ExistsAsync(older));
+    }
 }

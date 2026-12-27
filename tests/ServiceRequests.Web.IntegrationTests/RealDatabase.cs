@@ -114,6 +114,14 @@ internal static class Requests
         {"name":"D","email":"deniz@example","service":"consulting","description":"kısa"}
         """;
 
-    public static Task<HttpResponseMessage> PostAsync(HttpClient client, string json) =>
-        client.PostAsync("/api/requests", new StringContent(json, Encoding.UTF8, "application/json"));
+    /// <summary>Without a key of its own, every call is a new request.</summary>
+    public static Task<HttpResponseMessage> PostAsync(HttpClient client, string json, Guid? key = null)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/requests")
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add("Idempotency-Key", (key ?? Guid.NewGuid()).ToString());
+        return client.SendAsync(request);
+    }
 }

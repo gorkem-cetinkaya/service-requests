@@ -1,6 +1,6 @@
 // The form in a real Chrome, for the tests in this folder.
-// They need Chrome and the running page (docker compose up). Nothing is saved:
-// no request of theirs ever reaches the server.
+// They need Chrome and the running page (docker compose up). One of them saves a
+// made-up request, the others never reach the server.
 // Run from the repository root: node --test tests/browser/*.test.mjs
 import { openChrome, until } from "./chrome.mjs";
 
@@ -27,6 +27,12 @@ export async function openForm() {
         await page.click(field);
         await page.write(text);
       }
+    },
+
+    /** Presses the button and waits until the page has dealt with the answer. */
+    async save() {
+      await page.click(SAVE);
+      await until(() => page.run(() => !document.getElementById("submit-button").disabled), "an answer");
     },
 
     state: () =>

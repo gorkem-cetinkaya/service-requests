@@ -7,6 +7,9 @@ public sealed record CreateServiceRequestResponse(Guid RequestId, DateTimeOffset
 
 public static class ServiceRequestEndpoints
 {
+    /// <summary>Carries the key the page gives a request, the same one each time it sends that request.</summary>
+    public const string KeyHeader = "Idempotency-Key";
+
     public static IEndpointRouteBuilder MapServiceRequestEndpoints(this IEndpointRouteBuilder app)
     {
         // Only creating a request is exposed. There is deliberately no endpoint
@@ -26,6 +29,14 @@ public static class ServiceRequestEndpoints
             return TypedResults.Problem(
                 statusCode: StatusCodes.Status415UnsupportedMediaType,
                 title: "İstek gövdesi JSON olmalıdır (Content-Type: application/json).");
+        }
+
+        // Without a key a repeated request couldn't be told from a new one.
+        if (!Guid.TryParse(request.Headers[KeyHeader].ToString(), out var key))
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: $"{KeyHeader} başlığı eksik veya geçerli bir UUID değil.");
         }
 
         // Bodies over 32 KiB get 413: at once when Content-Length says so,
@@ -83,8 +94,12 @@ public static class ServiceRequestEndpoints
 
             try
             {
-                var stored = await store.InsertAsync(validation.Request, cancellationToken);
-                return TypedResults.Created((string?)null, new CreateServiceRequestResponse(stored.Id, stored.CreatedAt));
+                var stored = await store.SaveAsync(key, validation.Request, cancellationToken);
+                return stored is not null
+                    ? TypedResults.Created((string?)null, new CreateServiceRequestResponse(stored.Id, stored.CreatedAt))
+                    : TypedResults.Problem(
+                        statusCode: StatusCodes.Status422UnprocessableEntity,
+                        title: $"Bu {KeyHeader} başka bilgilerle kullanılmış. Talebiniz kaydedilmedi.");
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -97,7 +112,7 @@ public static class ServiceRequestEndpoints
 
                 return TypedResults.Problem(
                     statusCode: StatusCodes.Status500InternalServerError,
-                    title: "Talebinizin kaydedildiğini doğrulayamadık. Yeniden gönderirseniz ikinci bir kayıt oluşabilir.");
+                    title: $"Talebinizin kaydedildiğini doğrulayamadık. Aynı {KeyHeader} ile yeniden gönderirseniz ikinci bir kayıt oluşmaz.");
             }
         }
     }

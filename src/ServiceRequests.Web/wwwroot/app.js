@@ -10,8 +10,23 @@ const submitButton = document.getElementById("submit-button");
 const statusMessage = document.getElementById("form-status");
 const alertMessage = document.getElementById("form-alert");
 const submitLabel = submitButton.textContent;
-const MAY_BE_STORED_TWICE = "Yeniden gönderirseniz ikinci bir kayıt oluşabilir.";
+const SAFE_TO_SEND_AGAIN = "Sayfayı yenilemeden, aynı bilgilerle yeniden gönderirseniz ikinci bir kayıt oluşmaz.";
 let isSubmitting = false;
+
+// The keys of the requests the server hasn't confirmed, by their content. The same
+// content is sent with the same key again, so the server doesn't store it twice.
+const unconfirmedKeys = new Map();
+
+function keyFor(content) {
+  if (!unconfirmedKeys.has(content)) unconfirmedKeys.set(content, randomKey());
+  return unconfirmedKeys.get(content);
+}
+
+/** 16 random bytes. crypto.randomUUID() is shorter, but browsers have it on HTTPS and localhost only. */
+function randomKey() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 
 const readValues = () => Object.fromEntries(FIELDS.map((field) => [field, form.elements[field].value]));
 
@@ -100,10 +115,9 @@ function retryAfterSeconds(response) {
   return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
 }
 
-// Sends the request exactly once. There is deliberately no automatic retry:
-// repeating a request whose response was lost could store it twice. After
-// REQUEST_TIMEOUT_MS the browser stops waiting; the server may still finish.
-async function sendRequest(values) {
+// Sends the request exactly once. Whether to send it again is up to the visitor.
+// After REQUEST_TIMEOUT_MS the browser stops waiting; the server may still finish.
+async function sendRequest(content, key) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
@@ -111,8 +125,8 @@ async function sendRequest(values) {
     try {
       response = await fetch("/api/requests", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify(values),
+        headers: { "Content-Type": "application/json", Accept: "application/json", "Idempotency-Key": key },
+        body: content,
         signal: controller.signal,
       });
     } catch {
@@ -159,11 +173,15 @@ form.addEventListener("submit", async (event) => {
     return;
   }
 
+  // Trimmed as on the server, so a space more or less doesn't make it another request.
+  const request = Object.fromEntries(FIELDS.map((field) => [field, trim(values[field])]));
+  const content = JSON.stringify(request);
+
   setSubmitting(true);
   showMessage("status", "Talebiniz kaydediliyor…");
   let result;
   try {
-    result = await sendRequest(values);
+    result = await sendRequest(content, keyFor(content));
   } finally {
     setSubmitting(false);
   }
@@ -171,12 +189,12 @@ form.addEventListener("submit", async (event) => {
   // Except after success, the entered values stay in the form.
   switch (result.outcome) {
     case "saved":
+      // From now on the same text is a new request.
+      unconfirmedKeys.delete(content);
       addSavedRow({
-        createdAt: result.createdAt,
-        name: trim(values.name),
-        email: trim(values.email),
+        ...request,
         service: form.elements.service.selectedOptions[0].textContent,
-        description: trim(values.description),
+        createdAt: result.createdAt,
         requestId: result.requestId,
       });
       form.reset();
@@ -196,7 +214,7 @@ form.addEventListener("submit", async (event) => {
       showMessage(
         "alert",
         "Sunucuya ulaşılamadı veya yanıt alınamadı. Talebinizin kaydedilip kaydedilmediğini doğrulayamıyoruz. " +
-        `${MAY_BE_STORED_TWICE} Bilgileriniz formda duruyor.`,
+        `Bilgileriniz formda duruyor. ${SAFE_TO_SEND_AGAIN}`,
       );
       alertMessage.focus();
       break;
@@ -206,15 +224,16 @@ form.addEventListener("submit", async (event) => {
         "alert",
         `Sunucudan ${REQUEST_TIMEOUT_MS / 1000} saniye içinde yanıt alınamadı. ` +
         "Talebinizin kaydedilip kaydedilmediğini bilmiyoruz. " +
-        `${MAY_BE_STORED_TWICE} Bilgileriniz formda duruyor.`,
+        `Bilgileriniz formda duruyor. ${SAFE_TO_SEND_AGAIN}`,
       );
       alertMessage.focus();
       break;
     case "rate-limited":
-      // 429 comes from the rate limiter before the request is handled, so nothing was saved.
+      // 429 comes from the rate limiter before the request is handled. Nothing was saved
+      // this time, but an earlier try of the same request may have been.
       showMessage(
         "alert",
-        "Kısa sürede çok fazla talep gönderildi; talebiniz kaydedilmedi. " +
+        "Kısa sürede çok fazla talep gönderildi, bu gönderim işlenmedi. " +
         (result.retryAfter ? `Lütfen yaklaşık ${result.retryAfter} saniye sonra` : "Lütfen biraz sonra") +
         " tekrar deneyin. Bilgileriniz formda duruyor.",
       );
@@ -236,7 +255,7 @@ form.addEventListener("submit", async (event) => {
         "alert",
         (isRefused && result.title) ||
         `Sunucudan beklenmeyen bir yanıt alındı (HTTP ${result.status}). ` +
-        `Talebinizin kaydedilip kaydedilmediğini doğrulayamıyoruz. ${MAY_BE_STORED_TWICE}`,
+        `Talebinizin kaydedilip kaydedilmediğini doğrulayamıyoruz. ${SAFE_TO_SEND_AGAIN}`,
       );
       alertMessage.focus();
     }
